@@ -59,6 +59,16 @@ cov="unscaled")`).
 
 numpy and astropy only.
 
+## Out of scope
+
+Curved spectra, spectral breaks, upper limits, fitting in linear flux space.
+
+## Reference
+
+Weighted least squares and propagation of errors, e.g. P. R. Bevington and
+D. K. Robinson, *Data Reduction and Error Analysis for the Physical
+Sciences*.
+
 ## Acceptance
 
 The cases whose answer is known. They become the tests in

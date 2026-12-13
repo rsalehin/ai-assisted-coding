@@ -26,7 +26,7 @@ A large language model (LLM) writes code quickly and fluently, and the code usua
 & Step & What it means & What it prevents \\
 \midrule
 1 & Assumptions first & the model lists what it would assume, before any code & open decisions going unnoticed \\
-2 & Specify, then write the tests & answer every assumption (convention, units, inputs, outputs, method, edge cases); turn the known cases into tests, in a separate session, and run them: they fail (red) & decisions made silently by the model; tests shaped by the code \\
+2 & Specify, then write the tests & answer every assumption (convention, units, inputs, outputs, method, edge cases); the specification is the source of truth; turn its known cases into tests, in a separate session, and run them: they fail (red) & decisions made silently by the model; tests shaped by the code \\
 3 & Small pieces, each to green & one function at a time, generated until its tests pass without changing them; then tidied (refactor) & errors hidden in a large block \\
 4 & Check independently & test the tests: break the code on purpose, read every expected value, check the uncertainty statistically & tests that cannot fail; a right value with a wrong uncertainty \\
 5 & Keep the conventions & a file the tool reads at every session start & repeating or forgetting the specification \\
@@ -36,11 +36,11 @@ A large language model (LLM) writes code quickly and fluently, and the code usua
 
 \begin{figure}[p]
   \centering
-  \includegraphics[width=0.92\linewidth]{figures/workflow-loop.png}
-  \caption{The five steps in a loop. The loop repeats for every piece of code; a check that exposes a gap in the specification leads back to Step~2.}
+  \includegraphics[width=\linewidth]{figures/workflow-loop.png}
+  \caption{The workflow as two nested loops. The outer loop (spec-driven) runs when the intent changes or a check exposes a gap in the specification: specification first, then tests, then code. The inner loop (test-driven: red, green, refactor) runs once per small piece and changes only the code.}
   \label{fig:workflow}
   \vspace{8mm}
-  \includegraphics[width=0.86\linewidth]{figures/tdd-loop.png}
+  \includegraphics[width=0.72\linewidth]{figures/tdd-loop.png}
   \caption{Test-driven development inside Steps 2 and 3: red, green, refactor, one small piece per loop. Breaking the code on purpose is a separate check on the tests (Step~4).}
   \label{fig:tdd}
 \end{figure}
@@ -135,6 +135,8 @@ An assumption corrected at this point costs one sentence. Found after the code e
 \section{Step 2: specify, then write the tests}
 \label{sec:specify}
 
+\paragraph{The specification is the source of truth.} The workflow of this handout is a form of spec-driven development (SDD). The specification is the authoritative statement of what the code must do; the tests are derived from it, and the code from the tests. When code and specification disagree, the specification wins. When the intent changes, or a check exposes a gap, the specification changes first, then the tests, then the code: the outer loop of \cref{fig:workflow}. The inner, test-driven loop changes only the code. Birgitta Böckeler (Thoughtworks) distinguishes three levels of rigour. With \emph{spec-first}, the specification is written before the code and then set aside. With \emph{spec-anchored}, it is kept in the repository and every change goes through it. With \emph{spec-as-source}, only the specification is maintained and the code is regenerated from it. This handout works at the spec-anchored level: \texttt{docs/spec.md} is versioned with the code. Tools such as GitHub Spec Kit and Kiro formalise the process for larger projects. The two methods meet in the specification's Acceptance line: SDD states what the code must do, TDD proves that it does.
+
 \paragraph{The specification.} It is the right-hand column of \cref{tab:assumptions} written as a request. It names what is computed, the convention, the inputs and outputs with their units, the method and the behaviour for bad input. Its last line, \emph{Acceptance}, lists the cases whose answer is known; they become the tests. The full text is \texttt{docs/spec.md}.
 
 \begin{prompt}{specify (prompts/2a-specify.md, filled in)}
@@ -150,11 +152,17 @@ Method:  straight-line fit of log10(S) against log10(nu/1 GHz),
 Edge cases: raise ValueError for non-positive flux or errors;
             raise TypeError for numbers without units.
 Libraries: numpy and astropy only.
+Out of scope: curved spectra, spectral breaks, upper limits.
+Reference: Bevington & Robinson (weighted least squares, error propagation).
 Acceptance: a hand calculation; noise-free spectra with alpha = -0.7,
             -1.2, +0.5; the same data in MHz and Jy; bad input refused;
             over 1000 simulated sources, (alpha - true)/error has a
             standard deviation of 1.
 \end{prompt}
+
+\paragraph{What makes a specification good.} A specification is good when a reader, human or model, can write correct code from it without guessing. In practice that means nine properties, all visible in the example. It states the \emph{decisions}, not the code: the sign convention, the weights, the units and the uncertainty, which are exactly the four decisions the vague answer made silently. It names conventions explicitly ($S = S_0(\nu/\qty{1}{\giga\hertz})^{\alpha}$, steep spectra $\alpha < 0$) instead of referring to ``the usual one'', because the literature has more than one. It gives a contract for the inputs and outputs: types, units, shapes and what is returned. It says what happens with bad input. It is testable: every requirement has at least one case with a known answer, and the Acceptance line lists them. It is small enough to check completely: one function, not an analysis. It says what is out of scope (here: curved spectra, spectral breaks and upper limits), so the model does not add features nobody asked for. It names the source of the method (here: Bevington and Robinson, \emph{Data Reduction and Error Analysis for the Physical Sciences}), so a reviewer can check the method against it. And it is versioned and reviewed like code.
+
+Two quick tests of a specification are worth applying. A requirement without a test is a wish: nothing will notice if the code ignores it. A test without a requirement means the specification is missing a line, and the decision the test encodes was made somewhere else.
 
 \paragraph{The tests, written first, in a separate session.} A test written after the code is shaped by the code: whoever writes it, human or model, reads the implementation and writes down what it does. A test written first can only describe the specification. The tests are therefore requested before any code exists, and in a new session that sees the specification and not the code. A session that has written code shares its reading of the specification, and its tests would repeat that reading, mistakes included.
 
@@ -167,6 +175,8 @@ arithmetic in a comment), a simulation with known parameters, or a known
 identity. Never call fit_spectral_index to obtain an expected value. Cover
 every case in the Acceptance section. State the reason for every tolerance.
 \end{prompt}
+
+In practice this means two chat windows, or two agent sessions, working from one specification: one writes the tests, the other writes the code.
 
 The answer contains eight tests (\texttt{tests/test\_spectral\_index.py}). Two of the kinds are shown here; the hand calculation needs no computer at all:
 
@@ -272,6 +282,8 @@ Writing the conventions into every request is tedious and easy to forget. Most c
 
 \codefile[style=out]{AGENTS.md}{AGENTS.md}
 
+In a chat, nothing is read automatically, so the conventions have to be attached in another way. The chat tools offer project-level instructions and files: ChatGPT Projects, Claude Projects and Gemini Gems store standing instructions, and every chat in the project sees them and the attached files (\texttt{docs/spec.md}, \texttt{AGENTS.md}). One project per code base is the chat equivalent of an instruction file in the repository. Without such a feature, a short conventions block pasted at the start of each chat does the same job. In both cases the prompts themselves live in one place, the repository's \texttt{prompts/} folder under Git. Copy from there instead of retyping, and when a prompt is improved, improve the file. The conventions are then versioned in the same way for every tool.
+
 The file states the conventions once, and the rules limit what a tool may do, for example change an existing test to make it pass. A tool reads the file but does not always follow it, so the checks of Section~\ref{sec:check} remain necessary. Because the file is part of the repository, the conventions are versioned with the code.
 
 One further rule concerns what is sent to an online tool. Requests, pasted code and data are sent to the company that runs the model, under terms that depend on the product and the account. A small example with simulated data, like the one in this handout, can usually be shared. Unpublished results, data in a proprietary period, personal data and passwords should not be pasted into a tool whose terms and whose approval by the institute have not been checked.
@@ -363,7 +375,7 @@ Two risks are specific to notebooks. A suggested fix makes an error disappear, w
 \begin{checklist}[unbreakable]
 \begin{itemize}
   \item Did the model list its assumptions before writing code, and was every one of them answered?
-  \item Does the request state the convention, the units, the inputs and outputs, the method and the behaviour for bad input, and were the tests written from it, in a separate session, before the code, and did they fail first?
+  \item Is the specification in the repository, with a test for every requirement, and were the tests written from it in a separate session before the code, failing first?
   \item Is each piece small, and did its tests go from red to green without being changed?
   \item Does every test take its expected value from outside the code, is the uncertainty checked as well as the value, and does a deliberately broken copy fail?
   \item Did you read the diff of every AI change before committing it, and are the tests unchanged since they were first committed?

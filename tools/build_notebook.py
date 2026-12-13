@@ -67,6 +67,8 @@ Method:  straight-line fit of log10(S) against log10(nu/1 GHz),
 Edge cases: raise ValueError for non-positive flux or errors;
             raise TypeError for numbers without units.
 Libraries: numpy and astropy only.
+Out of scope: curved spectra, spectral breaks, upper limits.
+Reference: Bevington & Robinson (weighted least squares, error propagation).
 Acceptance: a hand calculation (S(1 GHz) = 1 Jy, S(2 GHz) = 2**-0.7 Jy
             gives alpha = -0.7); noise-free spectra with alpha = -0.7,
             -1.2, +0.5; the same data in MHz and Jy; bare numbers and
@@ -162,8 +164,10 @@ code(LOOPS)
 md("""
 ## The workflow: five steps in a loop
 
-The five steps repeat for every piece of code. A check that exposes a gap
-in the specification leads back to Step 2.
+Two loops, one inside the other. The outer loop is spec-driven: the
+specification is the source of truth, and when a check exposes a gap, the
+specification changes first, then the tests, then the code. The inner
+loop (Step 3) is test-driven and changes only the code.
 """)
 code("workflow_loop()\nplt.show()")
 md("""
@@ -246,8 +250,9 @@ md(f"""
 
 ### 4.1 The specification
 
-Every assumption of Step 1 is answered. The last line, **Acceptance**,
-lists the cases whose answer is known: they become the tests.
+Every assumption of Step 1 is answered. The specification is the source of
+truth: the tests below are derived from its last line, **Acceptance**,
+which lists the cases whose answer is known, and the code from the tests.
 
 ```text
 {SPEC_EXAMPLE}
