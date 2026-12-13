@@ -1,3 +1,4 @@
+extend-exclude = ["handout/code"]
 line-length = 88
 
 [lint.per-file-ignores]
