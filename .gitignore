@@ -3,3 +3,13 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 work/
+handout/*.aux
+handout/*.log
+handout/*.out
+handout/*.fls
+handout/*.fdb_latexmk
+handout/*.xdv
+handout/*.listing
+snapshots/
+git-demo/
+work-broken/

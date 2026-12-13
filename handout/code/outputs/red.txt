@@ -1,0 +1,9 @@
+FAILED test_hand_calculation_two_points
+FAILED test_noise_free_simulation_both_signs[-0.7]
+FAILED test_noise_free_simulation_both_signs[-1.2]
+FAILED test_noise_free_simulation_both_signs[0.5]
+FAILED test_units_do_not_change_the_result
+FAILED test_bare_numbers_are_refused
+FAILED test_non_positive_flux_is_refused
+FAILED test_reported_uncertainty_matches_scatter
+8 failed

@@ -1,0 +1,2 @@
+true alpha:    -0.700
+vague answer:  +0.722   (no uncertainty)

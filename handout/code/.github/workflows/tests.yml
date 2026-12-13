@@ -1,0 +1,18 @@
+# Runs the tests on every push and pull request (GitHub Actions).
+# "All tests pass" is then checked on a clean machine, not reported by
+# the tool that wrote the code.
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q             # the real tests must pass
+      - run: python tools/break_the_code.py  # and must catch a sign error

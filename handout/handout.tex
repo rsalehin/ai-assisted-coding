@@ -1,0 +1,376 @@
+% Handout: Using an LLM to write scientific code -- a test-driven workflow
+% Run python handout/sync.py from the repository root, then latexmk here.
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage{style/tls-notes}
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thefigure}{\arabic{figure}}
+\renewcommand{\thetable}{\arabic{table}}
+\renewcommand{\theequation}{\arabic{equation}}
+
+\begin{document}
+
+\thispagestyle{empty}
+\noindent\includegraphics[height=16mm]{assets/tls-logo.png}\par\vspace{10mm}
+{\raggedright\headingfont\fontsize{26}{31}\selectfont\color{tlsnavy}
+ Using an LLM to write\\ scientific code\par}
+\vspace{2mm}{\raggedright\headingfont\fontsize{15}{19}\selectfont\color{tlsochre}a test-driven workflow\par}
+\vspace{4mm}{\color{tlsochre}\rule{28mm}{1.2pt}}\par\vspace{4mm}
+{\color{tlsmuted}Workshop handout. Code: the workshop repository and its notebook \texttt{workshop.ipynb}, whose sections have the same numbers as this handout; text CC~BY~4.0, code MIT.\par}
+\vspace{8mm}
+
+A large language model (LLM) writes code quickly and fluently, and the code usually runs. Whether it computes the right thing is a separate question, and for scientific code it is the only one that matters. This handout describes a way of working that keeps the scientist in control of that question: five steps, repeated for every piece of code, shown on one small example, the spectral index of a radio source. Steps 2 to 4 follow test-driven development: the tests are written before the code and fail (red), the code is generated until they pass without being changed (green), and then tidied while they stay green (refactor). Every code listing and every number below comes from the workshop repository.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{38mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{40mm}@{}}
+\toprule
+& Step & What it means & What it prevents \\
+\midrule
+1 & Assumptions first & the model lists what it would assume, before any code & open decisions going unnoticed \\
+2 & Specify, then write the tests & answer every assumption (convention, units, inputs, outputs, method, edge cases); turn the known cases into tests, in a separate session, and run them: they fail (red) & decisions made silently by the model; tests shaped by the code \\
+3 & Small pieces, each to green & one function at a time, generated until its tests pass without changing them; then tidied (refactor) & errors hidden in a large block \\
+4 & Check independently & test the tests: break the code on purpose, read every expected value, check the uncertainty statistically & tests that cannot fail; a right value with a wrong uncertainty \\
+5 & Keep the conventions & a file the tool reads at every session start & repeating or forgetting the specification \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/workflow-loop.png}
+  \caption{The five steps in a loop. The loop repeats for every piece of code; a check that exposes a gap in the specification leads back to Step~2.}
+  \label{fig:workflow}
+  \vspace{8mm}
+  \includegraphics[width=0.86\linewidth]{figures/tdd-loop.png}
+  \caption{Test-driven development inside Steps 2 and 3: red, green, refactor, one small piece per loop. Breaking the code on purpose is a separate check on the tests (Step~4).}
+  \label{fig:tdd}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section*{Four ways to use an AI model for code}
+\label{sec:ways}
+
+An LLM can write code through several kinds of tool. They differ in how much the tool does before you look at the result. In a chat, you see every line, because you copy it yourself. An agent can edit several files and run commands before you see anything.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{36mm}>{\raggedright\arraybackslash}p{34mm}@{}}
+\toprule
+Way of working & What happens & Examples & What you check \\
+\midrule
+Chat & You describe the task, copy the answer and run it yourself & ChatGPT, Claude, Gemini & every line you paste \\
+Completion while typing & The editor suggests the next lines as you write & GitHub Copilot, JetBrains AI & each suggestion before you accept it \\
+Assistant in the editor or notebook & It reads your open files and edits cells or files when asked & Cursor, Copilot Chat in VS Code, Gemini in Colab & the changes it made, shown as a diff \\
+Agent & It plans, edits several files, and runs commands and tests on its own & Claude Code, OpenAI Codex, Gemini CLI & the final result, its tests, and its claims of success \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The five steps apply to all four. The further down the table, the more happens before you look, so the independent checks of Step~4 matter more. The handout and the notebook use the first way, a chat, because it shows every step; Sections~\ref{sec:codex}--\ref{sec:colab} show the others. For unpublished data, check your institute's rules before sending anything to an online service. Open models can also run locally, for example through Ollama.
+
+% ------------------------------------------------------------------
+\section{The example: a spectral index}
+\label{sec:example}
+
+The flux density $S$ of many radio sources follows a power law in frequency $\nu$,
+\begin{equation}
+  S(\nu) = S_0 \left(\frac{\nu}{\nu_0}\right)^{\alpha},
+  \label{eq:powerlaw}
+\end{equation}
+where $\alpha$ is the spectral index and $S_0$ the flux density at a reference frequency $\nu_0$, here \qty{1}{\giga\hertz}. Synchrotron emission typically has $\alpha \approx -0.7$. Taking the logarithm turns \cref{eq:powerlaw} into a straight line, $\log_{10} S = \log_{10} S_0 + \alpha \log_{10}(\nu/\nu_0)$, so $\alpha$ is the slope of a line fitted to the measured points on log--log axes.
+
+The task given to the LLM is to write this fit. It is about ten lines of code, small enough to check completely, and it still contains the kinds of decision that make scientific code go wrong. The source used throughout is simulated (\texttt{spectral/simulate.py}): six frequencies from \qtyrange{0.15}{5}{\giga\hertz}, true $\alpha = -0.70$, $S_0 = \qty{100}{\milli\jansky}$, with noise. Because the true value is chosen, every fit can be compared with it.
+
+% ------------------------------------------------------------------
+\section{A vague request gives plausible code}
+\label{sec:vague}
+
+Asked to ``write a Python function that computes the spectral index of a radio source from its flux densities at several frequencies'', an LLM typically returns something like this:
+
+\codefile{answers/0-vague-answer.py}{answers/0-vague-answer.py (a typical answer, annotated)}
+
+The function runs and its result is in a plausible range. It also makes four decisions that the request did not make. It uses the convention $S \propto \nu^{-\alpha}$, common in parts of the literature, so a steep spectrum gets a positive index. It gives every point the same weight, although the measurements at low frequency are less precise. It accepts bare numbers, so nothing checks whether frequencies are in \si{\mega\hertz} or \si{\giga\hertz}. And it returns no uncertainty. On the simulated source (notebook section~2):
+
+\outputfile{vague}{Output: the vague answer on the simulated source}
+
+The sign is wrong, and nothing in the output says so. None of the four decisions is an error in itself. Each is an error if it differs from what the rest of the analysis assumes, and only the person asking knows that.
+
+% ------------------------------------------------------------------
+\section{Step 1: ask for assumptions before any code}
+\label{sec:assumptions}
+
+The vague request failed because it left decisions open, but the request does not show which decisions those are. The model can list them itself. The first step sends the same rough request again, with an instruction not to write code yet:
+
+\begin{prompt}{assumptions first (prompts/1-assumptions-first.md)}
+Here is my request:
+Write a Python function that computes the spectral index of a radio
+source from its flux densities at several frequencies.
+
+Do not write code yet. List every assumption you would have to make to
+write this: conventions, units, the method, the outputs, what happens with
+bad input. Mark each one as "stated in my request" or "your assumption".
+\end{prompt}
+
+The answer is a list of the kind shown in \cref{tab:assumptions}; its wording varies between models and runs, but the content is similar. Every row marked as an assumption is a decision that the request left to the model, and the four silent decisions of Section~\ref{sec:vague} all appear in it. The right-hand column is filled in by the scientist, and it becomes the specification.
+
+\begin{table}[htb]
+\centering\small
+\caption{Assumptions a model lists for the vague request (\texttt{answers/1-assumptions.md}), and the decisions made in reply.}
+\label{tab:assumptions}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Model's assumption & Decision for the specification \\
+\midrule
+sign convention $S \propto \nu^{-\alpha}$ & $S = S_0(\nu/\qty{1}{\giga\hertz})^{\alpha}$, steep spectra $\alpha < 0$ \\
+straight-line fit in log--log space & yes, in $\log_{10}$ \\
+all points weighted equally & weights from the flux errors, propagated to $\log_{10} S$ \\
+frequencies in Hz, flux in Jy, plain numbers & astropy Quantities, any unit \\
+return only $\alpha$ & $\alpha$, its $1\sigma$ uncertainty, and $S_0$ \\
+non-positive flux does not occur & raise an error \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+An assumption corrected at this point costs one sentence. Found after the code exists, it costs a search through every result that used the code.
+
+% ------------------------------------------------------------------
+\section{Step 2: specify, then write the tests}
+\label{sec:specify}
+
+\paragraph{The specification.} It is the right-hand column of \cref{tab:assumptions} written as a request. It names what is computed, the convention, the inputs and outputs with their units, the method and the behaviour for bad input. Its last line, \emph{Acceptance}, lists the cases whose answer is known; they become the tests. The full text is \texttt{docs/spec.md}.
+
+\begin{prompt}{specify (prompts/2a-specify.md, filled in)}
+Write a Python function fit_spectral_index(freq, flux, flux_err).
+
+What it computes: the spectral index alpha of a radio source.
+Convention: S = S0 * (nu / 1 GHz)**alpha, so steep spectra have alpha < 0.
+Inputs:  freq, flux, flux_err: astropy Quantities, shape (n,);
+         any frequency unit and any flux-density unit.
+Outputs: alpha and its 1-sigma uncertainty (floats); S0 at 1 GHz (Quantity).
+Method:  straight-line fit of log10(S) against log10(nu/1 GHz),
+         weighted by the errors propagated to log10(S).
+Edge cases: raise ValueError for non-positive flux or errors;
+            raise TypeError for numbers without units.
+Libraries: numpy and astropy only.
+Acceptance: a hand calculation; noise-free spectra with alpha = -0.7,
+            -1.2, +0.5; the same data in MHz and Jy; bad input refused;
+            over 1000 simulated sources, (alpha - true)/error has a
+            standard deviation of 1.
+\end{prompt}
+
+\paragraph{The tests, written first, in a separate session.} A test written after the code is shaped by the code: whoever writes it, human or model, reads the implementation and writes down what it does. A test written first can only describe the specification. The tests are therefore requested before any code exists, and in a new session that sees the specification and not the code. A session that has written code shares its reading of the specification, and its tests would repeat that reading, mistakes included.
+
+\begin{prompt}{tests first, in a new session (prompts/2b-tests-first.md)}
+You have not seen any implementation; work from this specification only.
+{paste docs/spec.md}
+Write pytest tests for fit_spectral_index before it exists. Every expected
+value must come from outside the code: a hand calculation (show the
+arithmetic in a comment), a simulation with known parameters, or a known
+identity. Never call fit_spectral_index to obtain an expected value. Cover
+every case in the Acceptance section. State the reason for every tolerance.
+\end{prompt}
+
+The answer contains eight tests (\texttt{tests/test\_spectral\_index.py}). Two of the kinds are shown here; the hand calculation needs no computer at all:
+
+\codefile{excerpts/tests_known.py}{tests/test\_spectral\_index.py (two of the eight tests)}
+
+Read every expected value and ask where the number comes from. Here: a hand calculation, a simulation with a known input, an identity (the same data in other units), the behaviour for bad input, and a statistical prediction (Section~\ref{sec:small}). None comes from the function under test.
+
+\paragraph{Red.} The tests are run before the function exists, against an empty function:
+
+\codefile{excerpts/stub.py}{spectral/spectral\_index.py (empty)}
+\outputfile{red}{Output: python -m pytest (notebook section 4.3)}
+
+Every test fails. This red run is not a formality. A test that passes against an empty function tests nothing, and the run also confirms that the tests import and call the right function.
+
+% ------------------------------------------------------------------
+\section{Step 3: small pieces, each to green}
+\label{sec:small}
+
+A request for a complete analysis, from reading a catalogue to a finished figure, produces a large amount of code at once, and an error in it shows up, if at all, as a wrong number at the end. The alternative is to request one function at a time and run its tests after each answer (\cref{fig:tdd}). The piece is finished when its tests pass without being changed (green); then it is tidied while they stay green (refactor). For the example, three pieces are enough: the fit, the simulation and the figure.
+
+\paragraph{The first answer.} In the first session, not the test session, the specification is sent with the instruction to write only \texttt{fit\_spectral\_index} (\texttt{prompts/3a-implement.md}). The answer (\texttt{answers/3a-first-answer.py}) looks complete: unit checks, error handling, weights, \texttt{cov="unscaled"}. The tests disagree:
+
+\outputfile{first}{Output: python -m pytest (notebook section 5.1)}
+
+Seven tests pass: the value of $\alpha$ is right. The statistical test fails. It is the one test that checks the uncertainty rather than the value:
+
+\codefile{excerpts/tests_stat.py}{tests/test\_spectral\_index.py (the statistical test)}
+
+Over 1000 simulated sources, $(\alpha - \alpha_{\text{true}})/\sigma_\alpha$ must have a spread of 1 if the reported uncertainty $\sigma_\alpha$ is right. The first answer gives 0.44: its uncertainty is about 2.3 times too large. The cause is one line. The error of $\log_{10} S$ is $\sigma_S/(S \ln 10)$, and the answer writes $\sigma_S/S$. All weights change by the same factor, so $\alpha$ is unaffected and every test of the value passes. A reader could easily overlook the slip. A test suite without a statistical check would never find it.
+
+\paragraph{Green: fix from the failure, never by changing the test.} The failing test and its output are pasted back into the same session, with the instruction to change the function and not the test (\texttt{prompts/3b-fix-from-failure.md}). The whole correction is one line:
+
+\outputfile{fix_diff}{The fix as a diff: first answer to corrected answer}
+\outputfile{green}{Output: python -m pytest (notebook section 5.2)}
+
+\paragraph{Refactor.} With all tests green, the code can be tidied: the decisions get names (\texttt{LN10}, \texttt{\_require\_quantities}, \texttt{\_to\_log\_space}) and the docstring states the units (\texttt{prompts/3c-refactor.md}). The behaviour does not change, and the tests confirm it:
+
+\codefilelong{answers/3c-refactored.py}{spectral/spectral\_index.py (after the refactor)}
+\outputfile{refactor}{Output: python -m pytest (notebook section 5.3)}
+
+In a project, each green state is committed, so that every working version is a point to return to (Section~\ref{sec:git}).
+
+% ------------------------------------------------------------------
+\section{Step 4: check independently}
+\label{sec:check}
+
+Green tests are worth something only if they can fail. Step~4 tests the tests, and checks the result against something outside the code.
+
+\paragraph{Tests that compare the code with itself.} LLMs readily write tests like these, which look similar to real tests and check nothing:
+
+\codefile{counterexamples/test_tautological.py}{counterexamples/test\_tautological.py}
+
+The first test computes its expected value with the function under test, so it compares the function with itself. The second checks only that the result is a number.
+
+\paragraph{Break the code on purpose.} The script \texttt{tools/break\_the\_code.py} flips the sign of $\alpha$ in a copy of the code, the error of Section~\ref{sec:vague}, and runs both sets of tests against the broken copy:
+
+\outputfile{break}{Output: python tools/break\_the\_code.py (notebook section 6.2)}
+
+Five of the eight real tests fail, as they should. The three that pass check units and bad input, which a sign error does not touch. That is fine: a set of tests catches an error if at least one test fails. Both tautological tests still pass. Breaking the code on purpose is the simplest way to find out whether a set of tests, whoever wrote it, can detect anything at all. After any AI change, the tests themselves must be unchanged; \texttt{git diff} shows it (Section~\ref{sec:git}).
+
+\paragraph{Tests are cheap now.} Writing tests used to be the expensive part of scientific code, so most analysis code had few or none. An LLM writes the boilerplate, the parametrisation over several cases and the edge cases in seconds. That removes the reason for having few tests. The eight tests here cover a hand calculation, three noise-free spectra with both signs, a change of units, two kinds of bad input and a statistical check of the uncertainty. A useful further kind is a property test, which checks something that must hold for any input: multiplying all flux densities by the same factor must leave $\alpha$ unchanged.
+
+\paragraph{Test the tests.} Many tests are worth having only if each one can fail; their number says nothing. Two habits check the tests themselves. First, read every expected value and ask where it comes from: a number obtained by calling the function under test is not an expected value. Second, break the code on purpose and see which tests notice. Mutation-testing tools such as \texttt{mutmut} automate this: they make many small changes to the code (a flipped sign, a changed constant, a removed line) and report every change that no test catches. Each surviving change points to a missing test. A review of the tests can also be requested in a fresh session (\texttt{prompts/4-review-tests.md}): for each test, where does its expected value come from, and which error would no test catch?
+
+% ------------------------------------------------------------------
+\section{Figures}
+\label{sec:figures}
+
+The same steps apply to plots, and the errors are of the same kind: decisions left to the model, producing a figure that looks reasonable. Asked to ``plot the spectrum and the fit'', an LLM typically produces the left panel of \cref{fig:plots}. Its axes are linear, so the power law appears as a curve whose shape cannot be judged by eye. It has no error bars and no units. And the fit line joins the fitted values at the six measured frequencies only.
+
+\begin{figure}[htb]
+  \centering
+  \includegraphics[width=0.49\linewidth]{figures/figure-vague.png}\hfill
+  \includegraphics[width=0.49\linewidth]{figures/figure-specified.png}
+  \caption{The same data plotted from a vague request (left, \texttt{answers/6-figure-vague.py}) and from a figure specification (right, \texttt{answers/6-figure-specified.py}). On log--log axes the power law is a straight line; the dashed line is the true input of the simulation, and the lower panel shows data divided by the fit.}
+  \label{fig:plots}
+\end{figure}
+
+A figure specification states what the figure must show rather than how it should look:
+
+\begin{prompt}{specify a figure (prompts/6-specify-figure.md, filled in)}
+Write a matplotlib script that plots flux density against frequency.
+Axes: log-log, because a power law is a straight line there; labels with
+      quantity and unit, "Frequency nu (GHz)" and "Flux density S (mJy)".
+Data: the measured points with 1-sigma error bars.
+Model: the fitted power law, evaluated on a dense grid, not only at the data.
+Also show: the true input (simulated data); a residual panel data/fit.
+Legend: the fitted alpha with its uncertainty.
+Output: a PNG at 150 dpi; no title (the caption goes in the document).
+\end{prompt}
+
+The test of a figure is data with a known answer. For the simulated source the fit gives:
+
+\outputfile{figure}{Output: answers/6-figure-specified.py (notebook section 7.2)}
+
+The fit lies on the true curve, a steep spectrum falls from left to right, and the residuals scatter around one within their error bars. Other common mistakes in generated plots are values that are already logarithms plotted on logarithmic axes, error bars of $\log S$ drawn on a linear flux axis, and a colour map or axis range chosen so that the interesting part of the data is invisible.
+
+% ------------------------------------------------------------------
+\section{Step 5: keep the conventions}
+\label{sec:keep}
+
+Writing the conventions into every request is tedious and easy to forget. Most coding tools read an instruction file at the start of every session; several read a file called \texttt{AGENTS.md}, and others can be pointed to it. In Colab, its text goes into the notebook's custom instructions. The repository's file is:
+
+\codefile[style=out]{AGENTS.md}{AGENTS.md}
+
+The file states the conventions once, and the rules limit what a tool may do, for example change an existing test to make it pass. A tool reads the file but does not always follow it, so the checks of Section~\ref{sec:check} remain necessary. Because the file is part of the repository, the conventions are versioned with the code.
+
+One further rule concerns what is sent to an online tool. Requests, pasted code and data are sent to the company that runs the model, under terms that depend on the product and the account. A small example with simulated data, like the one in this handout, can usually be shared. Unpublished results, data in a proprietary period, personal data and passwords should not be pasted into a tool whose terms and whose approval by the institute have not been checked.
+
+% ------------------------------------------------------------------
+\section{Git: the safety net for AI-written code}
+\label{sec:git}
+
+A language model changes code faster than anyone can read it. A single answer can rewrite twenty lines across three functions, and an agent can edit several files before you look. Without version control the question ``what exactly changed?'' has no reliable answer. Git answers it precisely: \texttt{git diff} shows every added and removed line since the last commit, and a commit is a saved state of the whole project to which you can always return. Both matter more with AI assistance than without: the amount of change per minute grows, but the time to read and judge each change does not.
+
+The habits follow the steps of this handout (notebook section~9 runs each of them):
+
+\begin{itemize}
+  \item Before any AI change, \texttt{git status} should report a clean tree, so that the next diff shows only the model's work.
+  \item In Step~2, commit the tests on their own while they are red. That commit records what the tests were before any code existed.
+  \item In Step~3, read each answer with \texttt{git diff} before committing; \texttt{git add -p} accepts a change piece by piece. Commit at every green. The fix of Section~\ref{sec:small} is then a commit whose diff is the single corrected line.
+  \item In Step~4, compare the tests with the red commit: \texttt{git diff <red-commit> -- tests/} must be empty. If it is not, something changed a test to make it pass, which is the one change the rules forbid.
+  \item A failed attempt costs nothing: \texttt{git restore .} discards uncommitted changes, and a branch that went wrong can be deleted.
+  \item If a result changed and nobody knows when, \texttt{git bisect} finds the commit that changed it, by testing a few commits between a good and a bad one.
+\end{itemize}
+
+Branches separate experiments from working code. Each task, and each agent, gets its own branch (\texttt{git switch -c fit-weights}); \texttt{main} then always holds code whose tests pass. Commit messages say what changed and why, for example ``fit: propagate errors with ln 10 (green)'', so the log is useful to people and to the next AI session alike.
+
+GitHub adds three things. A \emph{pull request} presents a branch's changes as a diff to be reviewed before they are merged, which is where an AI change gets a second reader. \emph{GitHub Actions} runs the tests on every push, so the claim ``all tests pass'' is checked by a machine on a clean installation, not reported by the tool that wrote the code. The repository's workflow also runs the break-the-code check:
+
+\codefile[style=out]{.github/workflows/tests.yml}{.github/workflows/tests.yml}
+
+\emph{Branch protection} can require passing tests before anything is merged into \texttt{main}. Finally, a commit is permanent history and easy to share: data, credentials and large outputs belong in \texttt{.gitignore}, not in the repository, especially when an agent or a cloud service reads the whole repository.
+
+% ------------------------------------------------------------------
+\section{Chat and an agent together: Codex}
+\label{sec:codex}
+
+A chat and a coding agent are good at different parts of the work. A chat has no access to your repository, so everything it produces passes through your hands. That makes it the right place for the thinking steps: listing assumptions, writing the specification, and working out expected values by hand. Codex, OpenAI's coding agent, works inside the repository. It reads the code and \texttt{AGENTS.md}, edits files, runs the tests and reports the result as a diff. It works on a branch, and its diff or pull request is reviewed like any other change (Section~\ref{sec:git}). It runs either on your machine (command line, IDE extension or desktop app), inside a sandbox that asks before it acts outside the repository, or in Codex Cloud, where it works on a copy of the repository in an isolated container and returns a diff or a pull request.
+
+Before the first task, the repository needs four things: \texttt{AGENTS.md} with the conventions (Section~\ref{sec:keep}); the specification in a file, here \texttt{docs/spec.md}, which is the specification of Section~\ref{sec:specify} written down once; tests whose expected values come from outside the code (Section~\ref{sec:specify}); and a separate git branch. The work is then divided as follows:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+& Chat (no repository access) & Codex (in the repository) \\
+\midrule
+1 & lists the assumptions in your rough request; you answer them (Steps 1--2) & \\
+2 & turns the answers into a specification and a hand calculation; you write the expected values into tests & \\
+3 & & implements the specification, one function per task, and runs the tests without changing them (Step 3) \\
+4 & & you read the diff, rerun the tests yourself and break the code on purpose (Step 4) \\
+5 & reviews the diff against the specification, in a fresh chat & \\
+6 & & adds any new convention to \texttt{AGENTS.md} (Step 5) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+A task for Codex names the files, the specification and what decides success:
+
+\begin{prompt}{a task for a coding agent (prompts/3-codex-task.md)}
+Read AGENTS.md and docs/spec.md. Implement fit_spectral_index in
+spectral/spectral_index.py. The tests in tests/ decide success;
+do not edit them. Write a short plan first and stop for review.
+\end{prompt}
+
+Two points keep this arrangement honest. First, the expected values come from you or from a hand calculation in the chat, and they are in the tests before Codex starts. An agent that writes both the code and its tests can make them agree with each other without either being right. Second, a report that all tests pass is a claim, not a check. Rerun the tests, confirm that \texttt{git diff tests/} is empty, read the diff, and break the code once on purpose, as in Section~\ref{sec:check}. A review of the diff in a fresh chat is a useful second reading, but it is not independent in the sense of Section~\ref{sec:check}: the chat model may share the agent's misreading of the specification. The tool that writes the code never writes the expected values; using two windows does not make a check independent, the expected values do.
+
+Anything sent to Codex Cloud leaves the institute, so the rule of Section~\ref{sec:keep} applies to the whole repository, not only to what is pasted into a chat.
+
+% ------------------------------------------------------------------
+\section{Completion while typing: GitHub Copilot in VS Code}
+\label{sec:copilot}
+
+Copilot's inline suggestions appear as grey text at the cursor while you type. Tab accepts a suggestion and Esc rejects it; Ctrl+$\rightarrow$ (Cmd+$\rightarrow$ on macOS) accepts it one word at a time, and Alt+] and Alt+[ (or the toolbar that appears on hover) switch between alternatives. Next edit suggestions go one step further: after you change one line, Copilot proposes the matching change and where to make it.
+
+\paragraph{Setting it up.} Install VS Code and sign in with a GitHub account that has Copilot, from the Copilot icon in the status bar (install the GitHub Copilot extension if the icon is missing). Copilot Free includes a monthly allowance of suggestions; students and teachers can check GitHub Education for a full licence. Open the repository folder, not a single file, and select its Python environment. Inline suggestions are switched on per language with the setting \texttt{github.copilot.enable}, and next edit suggestions with \texttt{github.copilot.nextEditSuggestions.enabled}. The repository's \texttt{.vscode/settings.json} sets both for Python and switches suggestions off for plain text and Markdown. The same setting with \texttt{"*": false} in a project's own \texttt{.vscode/settings.json} switches Copilot off for a workspace that holds unpublished data; Snooze in the status-bar menu pauses it for a few minutes.
+
+\paragraph{Using it well.} A suggestion continues what is already on the screen: the current file and the other open tabs. That is its strength and its risk. If the docstring above a function states the convention, the units and the inputs and outputs, the suggestion follows them, so the docstring acts as the specification of Section~\ref{sec:specify}. If nothing states the convention, the suggestion takes the most common one it has seen: the same silent decision as in Section~\ref{sec:vague}, made one line at a time.
+
+Four habits make completion safe for scientific code. Write the docstring before the body. Accept word by word wherever a constant, a sign or an array axis is involved: the first answer of Section~\ref{sec:small} differs from the correct one by a single factor of $\ln 10$, and a completion can drop or add such a factor without anything else looking different. Never accept a number that a completion fills into a test, since an expected value written by the model is not independent. And review each next edit suggestion separately, because after a change of convention it may touch places you did not mean to change. Keep the module and its tests open and close unrelated files, since open tabs are part of the context.
+
+Completion works best for code you could have written yourself and can judge line by line: loops, plotting calls, file handling, routine NumPy. When you can no longer judge a suggestion that way, the workflow of Sections~\ref{sec:assumptions}--\ref{sec:check} is the better tool. Project instruction files such as \texttt{AGENTS.md} or \texttt{.github/copilot-instructions.md} guide Copilot Chat and its agent; for completions, the docstring and the open files are the context that matters.
+
+% ------------------------------------------------------------------
+\section{An assistant in the notebook: Gemini in Colab}
+\label{sec:colab}
+
+Gemini in Colab works across the whole notebook. It reads the cells and their outputs, generates code into new cells and can change several cells at once. When a cell fails, Colab offers to explain the error or, for a syntax error, to fix it. Custom instructions are stored in the notebook and apply to everything Gemini does in it.
+
+The five steps carry over directly. In the chat panel, ask for the assumptions first with the Step~1 prompt, then give the specification. Put the conventions of Section~\ref{sec:keep} into the notebook's custom instructions, where they play the role of \texttt{AGENTS.md}. Keep the independent checks as cells of their own, as the demonstration notebook does: one cell for the hand calculation, one for the statistical test of the uncertainty. Rerun both after every change Gemini makes.
+
+Two risks are specific to notebooks. A suggested fix makes an error disappear, which is not the same as making the result right: dropping NaN values, taking an absolute value or wrapping a call in \texttt{try} all silence an error and can change the physics, so read the change before running it. And a notebook keeps state between cells: a variable defined in a deleted cell, or cells run out of order, can make a notebook work that would fail from the start. After accepting changes, use \emph{Restart and run all}. Because Gemini reads the outputs as well as the code, the rule of Section~\ref{sec:keep} applies to whatever the notebook prints, not only to what you type.
+
+\begin{checklist}[unbreakable]
+\begin{itemize}
+  \item Did the model list its assumptions before writing code, and was every one of them answered?
+  \item Does the request state the convention, the units, the inputs and outputs, the method and the behaviour for bad input, and were the tests written from it, in a separate session, before the code, and did they fail first?
+  \item Is each piece small, and did its tests go from red to green without being changed?
+  \item Does every test take its expected value from outside the code, is the uncertainty checked as well as the value, and does a deliberately broken copy fail?
+  \item Did you read the diff of every AI change before committing it, and are the tests unchanged since they were first committed?
+  \item With an editor assistant or an agent such as Codex, did you rerun the tests yourself rather than relying on its report? In a notebook, did you restart and run all after the last change?
+  \item Does every figure have the right axes, units and error bars, and was it checked with data whose answer is known?
+  \item Are the conventions in a file that the tool reads, and does the request contain nothing that may not leave the institute?
+\end{itemize}
+\end{checklist}
+
+\end{document}

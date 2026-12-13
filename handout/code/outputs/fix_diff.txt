@@ -1,0 +1,9 @@
+--- a/spectral/spectral_index.py
++++ b/spectral/spectral_index.py
+@@ -16,5 +16,5 @@
+         raise ValueError("flux and flux_err must be positive")
+     y = np.log10(s)
+-    dy = ds / s  # the factor ln(10) is missing here
++    dy = ds / (s * np.log(10))  # corrected: error propagated to log10(S)
+     (alpha, log_s0), cov = np.polyfit(x, y, 1, w=1.0 / dy, cov="unscaled")
+     return float(alpha), float(np.sqrt(cov[0, 0])), 10**log_s0 * flux.unit
