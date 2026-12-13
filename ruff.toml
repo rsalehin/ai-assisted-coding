@@ -3,4 +3,6 @@ line-length = 88
 
 [lint.per-file-ignores]
 "tools/build_notebook.py" = ["E501"]
+"tools/loops.py" = ["E501"]
+"workshop.ipynb" = ["E501"]
 
