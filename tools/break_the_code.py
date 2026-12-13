@@ -5,6 +5,7 @@ sign of the returned alpha there (a typical convention error), and runs
 the real tests and the tautological tests against the broken copy.
 
 Run from the repository root:  python tools/break_the_code.py
+It exits with an error if no real test fails, so CI can use it.
 """
 
 import pathlib
@@ -38,5 +39,8 @@ with tempfile.TemporaryDirectory() as tmp:
     if OLD not in text:
         sys.exit("return line not found: nothing was broken")
     module.write_text(text.replace(OLD, NEW))
-    print(f"{'real tests':20s} {run(work, 'tests')}")
+    real = run(work, "tests")
+    print(f"{'real tests':20s} {real}")
     print(f"{'tautological tests':20s} {run(work, 'counterexamples')}")
+    if "failed" not in real:  # used in CI: the tests must catch the error
+        sys.exit("no real test caught the deliberate error")

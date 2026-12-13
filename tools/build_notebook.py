@@ -43,8 +43,9 @@ def module_body(rel):
     return text[m.end():] if m else text
 
 
-def writefile(path, rel):
-    code(f"%%writefile {path}\n" + read(rel))
+def writefile(path, rel, docstring=True):
+    body = read(rel) if docstring else module_body(rel)
+    code(f"%%writefile {path}\n" + body)
 
 
 def table_of(rel):
@@ -123,6 +124,13 @@ for folder in ("spectral", "tests", "counterexamples"):
 (WORK / "spectral" / "__init__.py").write_text("")
 (WORK / "pytest.ini").write_text("[pytest]\\ntestpaths = tests\\npythonpath = .\\n")
 sys.path.insert(0, str(WORK.resolve()))
+SNAP = pathlib.Path("snapshots")  # copies of each answer, for section 9
+SNAP.mkdir(exist_ok=True)
+
+
+def keep(name):
+    """Keep a copy of the current answer for the Git section."""
+    shutil.copy(WORK / "spectral" / "spectral_index.py", SNAP / f"{name}.py")
 
 
 def run_tests(path="tests", cwd=WORK, tb="line"):
@@ -298,8 +306,9 @@ without being changed (green); then it is tidied while they stay green
 
 **The answer** (`answers/3a-first-answer.py`):
 """)
-writefile("work/spectral/spectral_index.py", "answers/3a-first-answer.py")
-code("run_tests()")
+writefile("work/spectral/spectral_index.py", "answers/3a-first-answer.py",
+          docstring=False)
+code('run_tests()\nkeep("3a")')
 md("""
 Seven tests pass: the value of $\\alpha$ is right. The statistical test
 fails: over 1000 simulated sources, $(\\alpha - \\alpha_{true})/\\sigma$
@@ -318,10 +327,12 @@ the value alone would never have found it.
 
 **The answer** (`answers/3b-corrected-answer.py`):
 """)
-writefile("work/spectral/spectral_index.py", "answers/3b-corrected-answer.py")
-code("run_tests()")
+writefile("work/spectral/spectral_index.py", "answers/3b-corrected-answer.py",
+          docstring=False)
+code('run_tests()\nkeep("3b")')
 md(f"""
-Green: all eight tests pass, and none was changed.
+Green: all eight tests pass, and none was changed. In a project this is
+the moment to commit (section 9).
 
 ### 5.3 Refactor while the tests stay green
 
@@ -334,8 +345,9 @@ Green: all eight tests pass, and none was changed.
 **The answer** (`answers/3c-refactored.py`): the same behaviour, with
 the decisions named (`LN10`, `_require_quantities`, `_to_log_space`).
 """)
-writefile("work/spectral/spectral_index.py", "answers/3c-refactored.py")
-code("run_tests()")
+writefile("work/spectral/spectral_index.py", "answers/3c-refactored.py",
+          docstring=False)
+code('run_tests()\nkeep("3c")')
 md("Still green. This is the finished function, `spectral/spectral_index.py` in the repository.")
 
 # ----------------------------------------------------------------------
@@ -376,7 +388,9 @@ md(f"""
 Five of the eight real tests fail, as they should; the three that pass
 check units and bad input, which a sign error does not touch. Both
 tautological tests still pass. Breaking the code on purpose is the
-quickest way to see whether a set of tests can detect anything.
+quickest way to see whether a set of tests can detect anything. After
+any AI change, the tests themselves must be unchanged: `git diff` of the
+tests is empty (section 9).
 
 ### 6.3 Tests are cheap now: write many, and test them
 
@@ -431,7 +445,8 @@ md(f"""
 
 The conventions and rules are written once, in a file the tool reads at
 the start of every session: `AGENTS.md` for most coding tools. In Colab,
-paste it into the notebook's custom instructions for Gemini.
+paste it into the notebook's custom instructions for Gemini. Because it
+is part of the repository, the conventions are versioned with the code.
 
 ```text
 {read("AGENTS.md").rstrip()}
@@ -440,20 +455,124 @@ paste it into the notebook's custom instructions for Gemini.
 
 # ----------------------------------------------------------------------
 md("""
-## 9. The same workflow in other tools
+## 9. Git: the safety net for AI-written code
+
+A model changes code faster than anyone can read it. Git shows exactly
+what changed (`git diff`), keeps every working state (a commit at every
+green), and undoes a failed attempt (`git restore`). This section replays
+sections 4 to 6 with Git, in a separate folder `git-demo/`.
+
+### 9.1 Commit the red tests on their own
+""")
+code('''
+DEMO = pathlib.Path("git-demo")
+shutil.rmtree(DEMO, ignore_errors=True)
+shutil.copytree(WORK, DEMO, ignore=shutil.ignore_patterns("__pycache__"))
+(DEMO / "spectral" / "spectral_index.py").write_text(
+    "import astropy.units as u\\n\\nNU0 = 1.0 * u.GHz\\n\\n\\n"
+    "def fit_spectral_index(freq, flux, flux_err, nu0=NU0):\\n"
+    "    raise NotImplementedError  # not written yet\\n"
+)
+(DEMO / ".gitignore").write_text("__pycache__/\\n.pytest_cache/\\n")
+%cd git-demo
+!git init -q -b main
+!git config user.name "Workshop" && git config user.email "workshop@example.org"
+!git add -A && git commit -q -m "tests for fit_spectral_index (red)" && git tag red
+!git log --oneline
+''')
+md("""
+### 9.2 The first answer: read the change, run the tests, commit
+""")
+code('''
+shutil.copy("../snapshots/3a.py", "spectral/spectral_index.py")
+!git diff --stat
+run_tests(cwd=".")
+!git commit -qam "fit: first answer (uncertainty test fails)"
+''')
+md("""
+### 9.3 The fix, as a diff
+
+The whole correction is one line. Reading the diff before committing is
+where a reviewer sees exactly what the model changed.
+""")
+code('''
+shutil.copy("../snapshots/3b.py", "spectral/spectral_index.py")
+!git --no-pager diff --color=always
+run_tests(cwd=".")
+!git commit -qam "fit: propagate errors with ln 10 (green)"
+''')
+md("""
+### 9.4 Refactor, still green
+""")
+code('''
+shutil.copy("../snapshots/3c.py", "spectral/spectral_index.py")
+!git diff --stat
+run_tests(cwd=".")
+!git commit -qam "fit: name the decisions (refactor, green)"
+''')
+md("""
+### 9.5 Break the code, then undo it
+""")
+code('''
+module = pathlib.Path("spectral/spectral_index.py")
+module.write_text(module.read_text().replace(
+    "return float(alpha), alpha_err,", "return -float(alpha), alpha_err,"))
+!git --no-pager diff --color=always
+run_tests(cwd=".", tb="no")
+''')
+code('''
+!git restore spectral/spectral_index.py
+run_tests(cwd=".")
+''')
+md("""
+### 9.6 The tests were never changed
+
+`git diff red -- tests/` compares the tests with the red commit. No
+output means no change.
+""")
+code('''
+!git --no-pager diff red -- tests/
+print("(no output above: the tests are unchanged since they were red)")
+!git --no-pager log --oneline
+%cd ..
+''')
+md(f"""
+### 9.7 On GitHub
+
+- **Pull request**: every AI change is reviewed as a diff before it
+  reaches `main`; an agent such as Codex produces one by design.
+- **GitHub Actions**: the file `.github/workflows/tests.yml` runs the
+  tests on every push, so "all tests pass" is checked by a machine on a
+  clean installation, not reported by the tool that wrote the code:
+
+```yaml
+{read(".github/workflows/tests.yml").rstrip()}
+```
+
+- **Branch protection**: nothing is merged into `main` unless the tests
+  are green.
+- **`.gitignore`**: data, credentials and large outputs never enter the
+  repository, so they never reach an agent or a cloud service.
+""")
+
+# ----------------------------------------------------------------------
+md("""
+## 10. The same workflow in other tools
 
 The tests above judge any implementation, whichever tool wrote it.
 
-- **Codex** (an agent in the repository): `prompts/tools/codex-task.md`.
-  The tests exist first; Codex makes them pass without editing them;
-  check that `git diff tests/` is empty and rerun the tests yourself.
-- **GitHub Copilot in VS Code** (completion while typing): write the
-  docstring from `docs/spec.md` first; accept word by word where a
-  constant such as ln 10 appears; never accept an expected value it
-  suggests in a test. Settings: `.vscode/settings.json`.
-- **Gemini in Colab** (this notebook): put `AGENTS.md` into the custom
-  instructions; ask for assumptions first in the chat panel; after any
-  change, run the test cells again and use *Runtime > Restart and run all*.
+- **Codex** (an agent in the repository; handout section 10):
+  `prompts/tools/codex-task.md`. The tests exist first; Codex works on a
+  branch and makes them pass without editing them; check that
+  `git diff main -- tests/` is empty and rerun the tests yourself.
+- **GitHub Copilot in VS Code** (completion while typing; section 11):
+  write the docstring from `docs/spec.md` first; accept word by word
+  where a constant such as ln 10 appears; never accept an expected value
+  it suggests in a test. Settings: `.vscode/settings.json`.
+- **Gemini in Colab** (this notebook; section 12): put `AGENTS.md` into
+  the custom instructions; ask for assumptions first in the chat panel;
+  after any change, run the test cells again and use
+  *Runtime > Restart session and run all*.
 
 ## Summary
 
@@ -464,6 +583,7 @@ The tests above judge any implementation, whichever tool wrote it.
 | 3 Small pieces, each to green | section 5: first answer red, fix, green, refactor |
 | 4 Check independently | section 6: tautological tests; break the code: 5 of 8 fail |
 | 5 Keep the conventions | section 8: `AGENTS.md` |
+| Git | section 9: a commit at every green; the fix as a one-line diff; tests unchanged |
 """)
 
 nb = new_notebook(cells=cells)

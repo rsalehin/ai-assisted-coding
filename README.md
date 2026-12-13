@@ -31,7 +31,8 @@ the same numbers as the slides and the handout.
 | Step 4: check independently | 6 | `counterexamples/test_tautological.py`, `tools/break_the_code.py`, `prompts/4-review-tests.md` |
 | Figures | 7 | `prompts/6-specify-figure.md`, `answers/6-figure-*.py` |
 | Step 5: keep the conventions | 8 | `AGENTS.md` |
-| Other tools: Codex, Copilot, Gemini | 9 | `prompts/tools/codex-task.md`, `.vscode/settings.json` |
+| Git: the safety net for AI-written code | 9 | `.github/workflows/tests.yml`, `.gitignore` |
+| Other tools: Codex, Copilot, Gemini | 10 | `prompts/tools/codex-task.md`, `.vscode/settings.json` |
 
 What each stage gives when the tests run:
 
@@ -58,6 +59,7 @@ What each stage gives when the tests run:
 | `figures/` | the two loop diagrams (PNG and SVG) |
 | `AGENTS.md` | conventions file for AI coding tools |
 | `.vscode/settings.json` | VS Code settings for GitHub Copilot and pytest |
+| `.github/workflows/tests.yml` | GitHub Actions: runs the tests and the break-the-code check on every push |
 
 ## Running
 

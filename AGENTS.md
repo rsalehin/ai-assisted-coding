@@ -22,6 +22,8 @@ instructions.)
 - Never change an existing test to make it pass.
 
 ## Rules
+- Commit before each task, and work on a branch for it.
+- Never commit data, credentials or large outputs (.gitignore).
 - Write a short plan before editing code, and stop for review.
 - One function per task. Run the tests after every change:
   python -m pytest -q
