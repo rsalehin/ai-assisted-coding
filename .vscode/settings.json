@@ -1,0 +1,15 @@
+{
+  // Copilot inline suggestions: on for Python, off for plain text and Markdown.
+  // In a workspace with unpublished data, set "*": false instead.
+  "github.copilot.enable": {
+    "*": true,
+    "plaintext": false,
+    "markdown": false
+  },
+  // Next edit suggestions: after one change, propose the matching change elsewhere.
+  "github.copilot.nextEditSuggestions.enabled": true,
+  "editor.inlineSuggest.enabled": true,
+  // Run the repository's tests from the Testing panel.
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests"]
+}
