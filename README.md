@@ -57,6 +57,7 @@ What each stage gives when the tests run:
 | `counterexamples/` | two tautological tests that always pass |
 | `tools/` | `break_the_code.py`, the loop diagrams (`loops.py`, `make_figures.py`), the notebook builder, `make_codex_demo.py` |
 | `figures/` | the two loop diagrams (PNG and SVG) |
+| `handout/` | the handout (LaTeX source and PDF, built by `handout/sync.py` + `latexmk`) and the two-page cheat sheet (PDF) |
 | `AGENTS.md` | conventions file for AI coding tools |
 | `.vscode/settings.json` | VS Code settings for GitHub Copilot and pytest |
 | `.github/workflows/tests.yml` | GitHub Actions: runs the tests and the break-the-code check on every push |
