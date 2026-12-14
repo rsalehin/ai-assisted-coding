@@ -7,13 +7,26 @@ a loop: ask for the model's assumptions, specify and write the tests
 first, generate small pieces until the tests pass, test the tests, and
 keep the conventions in a file.
 
+[![Open the notebook in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/rsalehin/ai-assisted-coding/blob/main/workshop.ipynb)
+
+## Workshop materials
+
+| Material | File |
+|---|---|
+| Slides (30, PDF) | [`slides/slides.pdf`](slides/slides.pdf) |
+| Handout (19 pages, PDF) | [`handout/handout.pdf`](handout/handout.pdf) |
+| Cheat sheet (two pages, A4 landscape) | [`handout/cheatsheet.pdf`](handout/cheatsheet.pdf) |
+| Worked example, step by step | [`workshop.ipynb`](workshop.ipynb), [open in Colab](https://colab.research.google.com/github/rsalehin/ai-assisted-coding/blob/main/workshop.ipynb) |
+
+The handout, the slides and the notebook use the same section numbers.
+
 ## Start here: the notebook
 
 `workshop.ipynb` runs the whole example, step by step. Its sections have
 the same numbers as the slides and the handout.
 
-- **Google Colab:** File > Upload notebook, then choose `workshop.ipynb`.
-  (Once this repository is on GitHub: File > Open notebook > GitHub.)
+- **Google Colab:** use the badge above, or File > Open notebook > GitHub
+  and enter `rsalehin/ai-assisted-coding`.
   Run the cells in order from the top. The notebook needs no other file:
   it writes the project files it needs into a folder `work/`.
 - **Locally:** `pip install -r requirements.txt`, then open the notebook
@@ -58,6 +71,7 @@ What each stage gives when the tests run:
 | `tools/` | `break_the_code.py`, the loop diagrams (`loops.py`, `make_figures.py`), the notebook builder, `make_codex_demo.py` |
 | `figures/` | the two loop diagrams (PNG and SVG) |
 | `handout/` | the handout (LaTeX source and PDF, built by `handout/sync.py` + `latexmk`) and the two-page cheat sheet (PDF) |
+| `slides/` | the slides as PDF |
 | `AGENTS.md` | conventions file for AI coding tools |
 | `.vscode/settings.json` | VS Code settings for GitHub Copilot and pytest |
 | `.github/workflows/tests.yml` | GitHub Actions: runs the tests and the break-the-code check on every push |
@@ -74,8 +88,9 @@ python tools/build_notebook.py --execute   # rebuild and run the notebook
 
 ## Codex demonstration
 
-On a separate branch, empty the function so that the tests are red, then
-give Codex the prompt in `prompts/tools/codex-task.md`:
+The branch `codex-demo` is ready: there the body of `fit_spectral_index` is
+empty, so the tests are red. Give Codex the prompt in
+`prompts/tools/codex-task.md`. To recreate the branch yourself:
 
 ```bash
 git switch -c codex-demo
